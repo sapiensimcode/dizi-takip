@@ -43,6 +43,22 @@ h2{font-family:Outfit,sans-serif;font-size:17px;margin:22px 0 10px;font-weight:6
 .upc .tag{position:absolute;top:8px;left:8px;font-size:11px;font-weight:600;padding:3px 7px;border-radius:7px;background:var(--acc);color:#fff}
 .upc .tag.ep{background:rgba(0,0,0,.65)}
 /* sekmeler ve kartlar */
+.tools{display:flex;gap:8px;margin-top:18px}
+.tools .in{flex:1;padding:10px 12px}
+.tools select{flex:0 0 auto;width:auto;padding:10px 8px;background:var(--card);border:1px solid var(--line);border-radius:12px;color:var(--text);max-width:130px}
+.vbtn{flex:0 0 auto;width:44px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-size:17px;color:var(--mute)}
+.qx{position:relative;flex:1;display:flex}
+.qx button{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:28px;height:28px;border-radius:9px;color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 10px}
+@media(min-width:520px){.grid{grid-template-columns:repeat(4,1fr)}}
+.gi{cursor:pointer;min-width:0}
+.gi .pst{width:100%;height:auto;aspect-ratio:2/3;border-radius:12px}
+.gi .gt{font-size:13px;font-weight:600;margin-top:6px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.gi .gm{font-size:11.5px;color:var(--mute);margin-top:2px}
+.gi .bar{margin-top:5px;height:4px}
+.gi .nb{position:absolute;left:6px;bottom:6px;font-size:11px;font-weight:600;padding:2px 6px;border-radius:6px;background:rgba(0,0,0,.7);z-index:2}
+.gi .dr{position:absolute;inset:0;background:rgba(15,17,21,.55);z-index:1}
+.secT{font-size:12.5px;color:var(--mute);margin:4px 0 10px}
 .chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:18px -16px 12px;padding:0 16px}
 .chips::-webkit-scrollbar{display:none}
 .chip{flex:0 0 auto;padding:8px 14px;border-radius:999px;background:var(--card);border:1px solid var(--line);color:var(--mute);font-size:14px;font-weight:500}
@@ -143,6 +159,14 @@ a.btn{display:block;text-decoration:none;text-align:center}
     <h2>Yaklaşanlar</h2>
     <div class="up" id="upList"></div>
   </section>
+  <div class="tools" id="tools">
+    <div class="qx"><input class="in" id="lq" placeholder="Listende ara" autocomplete="off"><button id="lqx" class="hide" aria-label="Temizle">✕</button></div>
+    <select id="sortSel" aria-label="Sırala">
+      <option value="recent">Son izlenen</option><option value="name">İsim (A-Z)</option><option value="progress">İlerleme</option>
+      <option value="next">Yaklaşan yayın</option><option value="added">Son eklenen</option>
+    </select>
+    <button class="vbtn" id="viewBtn" aria-label="Görünüm">▦</button>
+  </div>
   <div class="chips" id="chips"></div>
   <div id="list"></div>
   <div class="credit">Dizi verileri ve görseller: <a href="https://www.tvmaze.com" target="_blank" rel="noopener">TVmaze</a> (CC BY-SA)</div>
@@ -175,7 +199,7 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const API="https://api.tvmaze.com";
 const STATUS={"Running":"Devam ediyor","Ended":"Bitti","To Be Determined":"Belirsiz","In Development":"Yapım aşamasında"};
-const CATS=[["izliyorum","İzliyorum"],["bekliyor","Yeni bölüm bekliyor"],["baslamadim","Başlamadım"],["bitti","Bitti"]];
+const CATS=[["izliyorum","İzliyorum"],["bekliyor","Yeni bölüm bekliyor"],["baslamadim","Başlamadım"],["bitti","Bitti"],["biraktim","Bıraktım"]];
 
 let shows={}, filter=null, openId=null, openSeason=null, openEp=null, delArm=false, sumOpen=false;
 
@@ -208,7 +232,7 @@ function airedEps(s){return sortedEps(s).filter(aired)}
 function wset(s){return new Set(s.watched||[])}
 function nextToWatch(s){const w=wset(s);return airedEps(s).find(e=>!w.has(e.id))||null}
 function wcount(s){const w=wset(s);return airedEps(s).filter(e=>w.has(e.id)).length}
-function cat(s){const a=airedEps(s).length,w=wcount(s);if(w<a)return w===0?"baslamadim":"izliyorum";return s.status==="Ended"?"bitti":"bekliyor"}
+function cat(s){if(s.dropped)return"biraktim";const a=airedEps(s).length,w=wcount(s);if(w<a)return w===0?"baslamadim":"izliyorum";return s.status==="Ended"?"bitti":"bekliyor"}
 function upcoming(s){
   const fut=sortedEps(s).filter(e=>!aired(e)&&epDay(e)).sort((a,b)=>epDay(a).localeCompare(epDay(b)))[0];
   if(fut)return{date:epDay(fut),time:epTime(fut),season:fut.e===1,ep:fut};
@@ -238,16 +262,33 @@ async function fetchShow(id,old){const j=await api(`/shows/${id}?embed[]=episode
 /* ---------- kayıt ---------- */
 async function save(s,quiet){s.updatedAt=Date.now();shows[s.id]=s;try{await dbPut(s)}catch(e){toast("Kaydedilemedi")}if(!quiet){render();if(openId===s.id)renderDetail()}}
 
+/* ---------- arama, sıralama, görünüm ---------- */
+let listQ="", sortBy=pref("sort","recent"), view=pref("view","list");
+function pref(k,d){try{return localStorage.getItem("dt_"+k)||d}catch(e){return d}}
+function setPref(k,v){try{localStorage.setItem("dt_"+k,v)}catch(e){}}
+function norm(s){return String(s||"").toLocaleLowerCase("tr").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/ı/g,"i").trim()}
+function sortShows(list){const by={
+  recent:(a,b)=>(b.lastWatched||b.addedAt||0)-(a.lastWatched||a.addedAt||0),
+  name:(a,b)=>a.name.localeCompare(b.name,"tr"),
+  progress:(a,b)=>prog(b)-prog(a)||a.name.localeCompare(b.name,"tr"),
+  next:(a,b)=>{const x=upcoming(a),y=upcoming(b);return(x?x.date:"9999").localeCompare(y?y.date:"9999")||a.name.localeCompare(b.name,"tr")},
+  added:(a,b)=>(b.addedAt||0)-(a.addedAt||0)};return [...list].sort(by[sortBy]||by.recent)}
+function prog(s){const a=airedEps(s).length;return a?wcount(s)/a:0}
+function gridItem(s){const n=nextToWatch(s),pct=Math.round(prog(s)*100);
+  return `<div class="gi" data-open="${s.id}"><div class="pst">${poster(s.name,s.image)}${s.dropped?'<div class="dr"></div>':""}${n&&!s.dropped?`<span class="nb">${code(n)}</span>`:""}</div>
+    <div class="gt">${esc(s.name)}</div><div class="bar"><i style="width:${pct}%"></i></div></div>`}
+function syncTools(){$("#sortSel").value=sortBy;$("#viewBtn").textContent=view==="grid"?"☰":"▦";$("#lqx").classList.toggle("hide",!listQ)}
+
 /* ---------- ana ekran ---------- */
 function render(){
   const all=Object.values(shows);
   // hatırlatmalar
-  const rems=[];for(const s of all){const u=upcoming(s);if(!u)continue;const d=daysUntil(u.date);
+  const rems=[];for(const s of all){if(s.dropped)continue;const u=upcoming(s);if(!u)continue;const d=daysUntil(u.date);
     if(d===0)rems.push({s,ic:u.season?"🎬":"📺",t:u.season?`${s.name}: ${u.ep?u.ep.s:u.seasonNo}. sezon bugün başlıyor!`:`${s.name}: bugün yeni bölüm`,sub:u.ep?`${code(u.ep)}${u.ep.name?" · "+u.ep.name:""}${u.time?" · "+u.time:""}`:""});
     else if(u.season&&d>0&&d<=7)rems.push({s,ic:"⏳",t:`${s.name}: ${u.ep?u.ep.s:u.seasonNo}. sezon ${d} gün sonra`,sub:fmtDate(u.date)})}
   $("#remList").innerHTML=rems.map(r=>`<div class="rem" data-open="${r.s.id}"><span class="ic">${r.ic}</span><div class="tx">${esc(r.t)}${r.sub?`<small>${esc(r.sub)}</small>`:""}</div></div>`).join("");
   // yaklaşanlar
-  const ups=all.map(s=>({s,u:upcoming(s)})).filter(x=>x.u&&daysUntil(x.u.date)<=120).sort((a,b)=>a.u.date.localeCompare(b.u.date));
+  const ups=all.filter(s=>!s.dropped).map(s=>({s,u:upcoming(s)})).filter(x=>x.u&&daysUntil(x.u.date)<=120).sort((a,b)=>a.u.date.localeCompare(b.u.date));
   $("#upSec").classList.toggle("hide",!ups.length);
   $("#upList").innerHTML=ups.map(({s,u})=>{const d=daysUntil(u.date);
     return `<button class="upc" data-open="${s.id}"><div class="pst">${poster(s.name,s.image)}</div>
@@ -258,8 +299,13 @@ function render(){
   if(!filter||(!counts[filter]&&all.length))filter=(CATS.find(([k])=>counts[k])||["izliyorum"])[0];
   $("#chips").innerHTML=all.length?CATS.map(([k,l])=>`<button class="chip ${filter===k?"on":""}" data-f="${k}">${l}<b>${counts[k]}</b></button>`).join(""):"";
   if(!all.length){$("#list").innerHTML=`<div class="empty"><b>Henüz dizi yok</b>Sağ alttaki + ile izlediğin diziyi ara ve ekle.</div>`;return}
-  const items=all.filter(s=>cat(s)===filter).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
-  $("#list").innerHTML=items.map(card).join("")||`<div class="empty">Bu sekmede dizi yok.</div>`;
+  const q=norm(listQ);
+  $("#tools").classList.toggle("hide",all.length<2);
+  $("#chips").classList.toggle("hide",!!q);
+  const items=sortShows(q?all.filter(s=>norm(s.name).includes(q)):all.filter(s=>cat(s)===filter));
+  const head=q?`<div class="secT">"${esc(listQ)}" için ${items.length} sonuç</div>`:"";
+  const body=view==="grid"?`<div class="grid">${items.map(gridItem).join("")}</div>`:items.map(card).join("");
+  $("#list").innerHTML=items.length?head+body:`<div class="empty">${q?"Listende bu isimde dizi yok.":"Bu sekmede dizi yok."}</div>`;
 }
 function card(s){
   const a=airedEps(s).length,w=wcount(s),n=nextToWatch(s),u=upcoming(s),pct=a?Math.round(w/a*100):0;
@@ -274,7 +320,7 @@ function card(s){
 }
 
 /* ---------- işaretleme ---------- */
-function setW(s,ids){s.watched=[...new Set(ids)]}
+function setW(s,ids){const n=[...new Set(ids)];if(n.length>(s.watched||[]).length)s.lastWatched=Date.now();s.watched=n}
 function markNext(id){const s=shows[id];const n=nextToWatch(s);if(!n)return;setW(s,[...(s.watched||[]),n.id]);save(s);
   toast(`${code(n)} izlendi`+(nextToWatch(s)?"":" — hepsi bitti 🎉"))}
 function toggleEp(id,epId){const s=shows[id];const w=wset(s);w.has(epId)?w.delete(epId):w.add(epId);setW(s,w);save(s)}
@@ -301,7 +347,7 @@ function renderDetail(){
   <div class="hero"><div class="pst">${poster(s.name,s.imageBig||s.image)}</div>
     <div style="min-width:0"><h3>${esc(s.name)}</h3>
       <div class="m">${esc([s.network,s.premiered&&s.premiered.slice(0,4),s.runtime&&s.runtime+" dk"].filter(Boolean).join(" · "))}</div>
-      <div><span class="badge ${s.status==="Running"?"run":"end"}">${STATUS[s.status]||esc(s.status)}</span>${(s.genres||[]).slice(0,2).map(g=>`<span class="badge">${esc(g)}</span>`).join("")}</div></div></div>
+      <div><span class="badge ${s.status==="Running"?"run":"end"}">${STATUS[s.status]||esc(s.status)}</span>${s.dropped?'<span class="badge">Bıraktım</span>':""}${(s.genres||[]).slice(0,2).map(g=>`<span class="badge">${esc(g)}</span>`).join("")}</div></div></div>
   ${s.summary?`<div class="sum ${sumOpen?"":"clip"}" id="sumT">${esc(s.summary)}</div>`:""}
 
   <div class="box"><div class="prog"><div><div class="big">${a?Math.round(w/a*100):0}%</div><div class="note" style="margin:0">${w} / ${a} bölüm izlendi</div></div>
@@ -326,7 +372,8 @@ function renderDetail(){
       <button class="chk" data-ep="${ep.id}" aria-label="İzlendi">✓</button></div>
       ${op?`<div class="epx">${ep.summary?esc(ep.summary):"<span class='note'>Özet yok.</span>"}${isA?`<br><button class="btn sec" data-upto="${ep.id}">Buraya kadar izledim</button>`:""}</div>`:""}`}).join("")||`<div class="note">Bölüm bilgisi yok.</div>`}
 
-  <button class="btn ${delArm?"danger":"sec"} full" id="delShow" style="margin-top:24px">${delArm?"Emin misin? Diziyi sil":"Diziyi listeden kaldır"}</button>`;
+  <button class="btn sec full" id="dropBtn" style="margin-top:24px">${s.dropped?"↩ Takibe geri al":"⏸ Bıraktım olarak işaretle"}</button>
+  <button class="btn ${delArm?"danger":"sec"} full" id="delShow" style="margin-top:10px">${delArm?"Emin misin? Diziyi sil":"Diziyi listeden kaldır"}</button>`;
 }
 async function refreshOne(id){try{const s=await fetchShow(id,shows[id]);await save(s)}catch(e){}}
 
@@ -384,6 +431,10 @@ async function importData(file){try{const j=JSON.parse(await file.text());const 
 function closeSheets(){document.querySelectorAll(".sheet").forEach(x=>x.classList.remove("open"));openId=null}
 $("#fab").onclick=()=>{$("#q").value="";$("#results").innerHTML="";$("#searchSheet").classList.add("open");setTimeout(()=>$("#q").focus(),150)};
 $("#q").addEventListener("input",e=>{clearTimeout(qTimer);const v=e.target.value.trim();qTimer=setTimeout(()=>search(v),400)});
+$("#lq").addEventListener("input",e=>{listQ=e.target.value;syncTools();render()});
+$("#lqx").onclick=()=>{listQ="";$("#lq").value="";syncTools();render()};
+$("#sortSel").onchange=e=>{sortBy=e.target.value;setPref("sort",sortBy);render()};
+$("#viewBtn").onclick=()=>{view=view==="grid"?"list":"grid";setPref("view",view);syncTools();render()};
 $("#menuBtn").onclick=()=>{notifState();$("#menuSheet").classList.add("open")};
 $("#notifBtn").onclick=enableNotif;
 $("#refreshAll").onclick=async e=>{const b=e.target;b.disabled=true;b.innerHTML='<span class="spin"></span>';const c=await refreshAll(true);b.disabled=false;b.textContent="Güncelle";toast(`${c} dizi güncellendi`)};
@@ -405,6 +456,7 @@ document.addEventListener("click",e=>{
   if(t.dataset.ep)return toggleEp(openId,+t.dataset.ep);
   if(t.dataset.epo){openEp=openEp===+t.dataset.epo?null:+t.dataset.epo;return renderDetail()}
   if(t.dataset.upto)return upTo(openId,+t.dataset.upto);
+  if(t.id==="dropBtn"){const s=shows[openId];s.dropped=!s.dropped;filter=cat(s);save(s);return toast(s.dropped?`${s.name} "Bıraktım"a taşındı`:`${s.name} takibe geri alındı`)}
   if(t.id==="delShow"){if(!delArm){delArm=true;return renderDetail()}const s=shows[openId];delete shows[openId];dbDel(s.id);closeSheets();render();return toast(s.name+" kaldırıldı")}
 });
 window.addEventListener("popstate",()=>closeSheets());
@@ -412,7 +464,7 @@ window.addEventListener("popstate",()=>closeSheets());
 /* ---------- başlat ---------- */
 (async()=>{
   try{(await dbAll()).forEach(s=>shows[s.id]=s)}catch(e){toast("Depolama açılamadı")}
-  render();
+  syncTools();render();
   if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
   refreshAll(false);

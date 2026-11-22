@@ -1,5 +1,5 @@
 // Dizi Takip – service worker
-const SHELL = "dizi-shell-v1";
+const SHELL = "dizi-shell-v2";
 const IMG = "dizi-img-v1";
 const SHELL_FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./icon-maskable.png"];
 
@@ -77,7 +77,7 @@ async function checkAndNotify() {
   const tomorrow = localDay(tomorrowD);
   const out = [];
   for (let show of shows) {
-    if (show.status === "Ended") continue;
+    if (show.status === "Ended" || show.dropped) continue;
     show = await refreshNext(show);
     for (const ep of show.episodes || []) {
       const day = ep.airstamp ? localDay(new Date(ep.airstamp)) : ep.airdate;

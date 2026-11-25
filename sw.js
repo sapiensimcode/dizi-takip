@@ -1,5 +1,5 @@
 // Dizi Takip – service worker
-const SHELL = "dizi-shell-v2";
+const SHELL = "dizi-shell-v3";
 const IMG = "dizi-img-v1";
 const SHELL_FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./icon-maskable.png"];
 

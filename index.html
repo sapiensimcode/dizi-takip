@@ -256,7 +256,10 @@ function mapShow(j,old){
     country:(j.network&&j.network.country&&j.network.country.code)||"",status:j.status||"",premiered:j.premiered||"",genres:j.genres||[],runtime:j.runtime||j.averageRuntime||null,
     summary:strip(j.summary).slice(0,1200),schedule:j.schedule||null,
     seasons:(emb.seasons||[]).map(x=>({number:x.number,episodeOrder:x.episodeOrder||null,premiereDate:x.premiereDate||"",endDate:x.endDate||""})),
-    episodes:eps,watched:old?old.watched||[]:[],addedAt:old?old.addedAt:Date.now(),updatedAt:Date.now(),lastFetch:Date.now()}}
+    episodes:eps,...keepUser(old),updatedAt:Date.now(),lastFetch:Date.now()}}
+// Kullanıcıya ait alanlar TVmaze güncellemesinde korunur
+const USER_KEYS=["watched","addedAt","dropped","lastWatched"];
+function keepUser(old){const o={watched:[],addedAt:Date.now()};if(old)for(const k of USER_KEYS)if(old[k]!==undefined)o[k]=old[k];return o}
 async function fetchShow(id,old){const j=await api(`/shows/${id}?embed[]=episodes&embed[]=seasons&embed[]=nextepisode`);return mapShow(j,old)}
 
 /* ---------- kayıt ---------- */

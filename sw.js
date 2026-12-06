@@ -1,5 +1,5 @@
 // Dizi Takip – service worker
-const SHELL = "dizi-shell-v3";
+const SHELL = "dizi-shell-v4";
 const IMG = "dizi-img-v1";
 const SHELL_FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./icon-maskable.png"];
 
@@ -27,19 +27,22 @@ self.addEventListener("fetch", e => {
   // Uygulama dosyaları: önce ağ, olmazsa önbellek
   if (url.origin === self.location.origin) {
     e.respondWith(fetch(e.request).then(res => {
-      const copy = res.clone();
-      caches.open(SHELL).then(c => c.put(e.request, copy));
+      // Yalnızca başarılı cevaplar önbelleğe yazılır (404 vb. çevrimdışı kopyayı bozmasın)
+      if (res.ok) { const copy = res.clone(); caches.open(SHELL).then(c => c.put(e.request, copy)); }
       return res;
     }).catch(() => caches.match(e.request).then(r => r || caches.match("./index.html"))));
   }
 });
 
 /* ---------- IndexedDB ---------- */
+let _db = null;
 function idb() {
+  if (_db) return Promise.resolve(_db);
   return new Promise((res, rej) => {
     const r = indexedDB.open("dizitakip", 1);
     r.onupgradeneeded = () => { const d = r.result; if (!d.objectStoreNames.contains("shows")) d.createObjectStore("shows", { keyPath: "id" }); if (!d.objectStoreNames.contains("meta")) d.createObjectStore("meta"); };
-    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    r.onsuccess = () => { _db = r.result; _db.onversionchange = () => { _db.close(); _db = null; }; res(_db); };
+    r.onerror = () => rej(r.error);
   });
 }
 function req(store, mode, fn) {
@@ -59,14 +62,32 @@ async function refreshNext(show) {
     const j = await r.json();
     const n = j._embedded && j._embedded.nextepisode;
     if (n) {
+      if (n.season == null || n.number == null) return show;
       const ep = { id: n.id, s: n.season, e: n.number, name: n.name || "", airdate: n.airdate || "", airstamp: n.airstamp || "", runtime: n.runtime || null, image: n.image ? n.image.medium : "", summary: "" };
-      const i = show.episodes.findIndex(x => x.id === ep.id);
-      if (i >= 0) show.episodes[i] = { ...show.episodes[i], airdate: ep.airdate, airstamp: ep.airstamp };
-      else show.episodes.push(ep);
-      await req("shows", "readwrite", s => s.put(show));
+      return await mergeEpisode(show.id, ep); // silinmişse null
     }
   } catch (e) {}
   return show;
+}
+
+// Ağ isteği sürerken sayfada yapılan değişiklikler (izlendi işaretleri, silme) kaybolmasın diye
+// kaydın güncel hâli aynı yazma işleminin içinde yeniden okunur; yalnızca bölüm tarihi birleştirilir.
+async function mergeEpisode(id, ep) {
+  const d = await idb();
+  return new Promise((res, rej) => {
+    const t = d.transaction("shows", "readwrite"); const st = t.objectStore("shows"); let cur = null;
+    const g = st.get(id);
+    g.onsuccess = () => {
+      cur = g.result;
+      if (!cur) return; // dizi bu arada silinmiş: geri ekleme
+      cur.episodes = cur.episodes || [];
+      const i = cur.episodes.findIndex(x => x.id === ep.id);
+      if (i >= 0) cur.episodes[i] = { ...cur.episodes[i], airdate: ep.airdate, airstamp: ep.airstamp };
+      else cur.episodes.push(ep);
+      st.put(cur);
+    };
+    t.oncomplete = () => res(cur); t.onerror = () => rej(t.error);
+  });
 }
 
 async function checkAndNotify() {
@@ -79,6 +100,7 @@ async function checkAndNotify() {
   for (let show of shows) {
     if (show.status === "Ended" || show.dropped) continue;
     show = await refreshNext(show);
+    if (!show) continue;
     for (const ep of show.episodes || []) {
       const day = ep.airstamp ? localDay(new Date(ep.airstamp)) : ep.airdate;
       if (!day) continue;

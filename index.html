@@ -218,7 +218,7 @@ function toast(t){const el=$("#toast");el.textContent=t;el.classList.add("show")
 function localDay(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
 function todayStr(){return localDay(new Date())}
 function daysUntil(ds){return Math.round((new Date(ds+"T00:00")-new Date(todayStr()+"T00:00"))/864e5)}
-function fmtDate(ds,withYear=true){try{return new Date(ds+"T00:00").toLocaleDateString("tr-TR",{day:"numeric",month:"long",...(withYear?{year:"numeric"}:{})})}catch(e){return ds}}
+function fmtDate(ds,withYear=true){try{return new Date(ds+"T00:00").toLocaleDateString("tr-TR",{day:"numeric",month:"long",...(withYear?{year:"numeric"}:{})})}catch(e){return esc(ds)}}
 function epDay(ep){return ep.airstamp?localDay(new Date(ep.airstamp)):(ep.airdate||"")}
 function epTime(ep){return ep.airstamp?new Date(ep.airstamp).toLocaleTimeString("tr-TR",{hour:"2-digit",minute:"2-digit"}):""}
 function aired(ep){if(ep.airstamp)return new Date(ep.airstamp)<=new Date();return !!ep.airdate&&ep.airdate<=todayStr()}
@@ -226,7 +226,7 @@ function strip(html){if(!html)return"";const d=new DOMParser().parseFromString(h
 function hue(str){let h=0;for(const c of String(str))h=(h*31+c.charCodeAt(0))>>>0;return h%360}
 function poster(name,url){const h=hue(name);
   return `<div class="gen" style="background:linear-gradient(160deg,hsl(${h} 70% 52%),hsl(${(h+50)%360} 60% 22%))">${esc(name)}</div>${url?`<img src="${esc(url)}" alt="" loading="lazy" onerror="this.remove()">`:""}`}
-function code(ep){return ep.s+"x"+String(ep.e).padStart(2,"0")}
+function code(ep){return (+ep.s||0)+"x"+String(+ep.e||0).padStart(2,"0")}
 function sortedEps(s){return [...(s.episodes||[])].sort((a,b)=>a.s-b.s||a.e-b.e)}
 function airedEps(s){return sortedEps(s).filter(aired)}
 function wset(s){return new Set(s.watched||[])}
@@ -329,12 +329,14 @@ function markNext(id){const s=shows[id];const n=nextToWatch(s);if(!n)return;setW
 function toggleEp(id,epId){const s=shows[id];const w=wset(s);w.has(epId)?w.delete(epId):w.add(epId);setW(s,w);save(s)}
 function toggleSeason(id,sn){const s=shows[id];const eps=airedEps(s).filter(e=>e.s===sn);const w=wset(s);const all=eps.every(e=>w.has(e.id));
   eps.forEach(e=>all?w.delete(e.id):w.add(e.id));setW(s,w);save(s)}
-function upTo(id,epId){const s=shows[id];const list=airedEps(s);const i=list.findIndex(e=>e.id===epId);setW(s,list.slice(0,i+1).map(e=>e.id));save(s);toast("İlerleme güncellendi")}
+function upTo(id,epId){const s=shows[id];const list=airedEps(s);const i=list.findIndex(e=>e.id===epId);const keep=list.slice(0,i+1).map(e=>e.id);
+  const removed=(s.watched||[]).filter(x=>!keep.includes(x)).length;setW(s,keep);save(s);
+  toast(removed?`İlerleme güncellendi · sonraki ${removed} işaret kaldırıldı`:"İlerleme güncellendi")}
 
 /* ---------- detay ---------- */
 function openDetail(id){openId=id;delArm=false;sumOpen=false;openEp=null;const s=shows[id];const n=nextToWatch(s);
   const seasons=[...new Set(sortedEps(s).map(e=>e.s))];openSeason=n?n.s:(seasons.at(-1)??1);
-  renderDetail();$("#detSheet").classList.add("open");$("#detPanel").scrollTop=0;
+  renderDetail();showSheet("#detSheet");$("#detPanel").scrollTop=0;
   if(Date.now()-(s.lastFetch||0)>3*3600e3)refreshOne(id)}
 function renderDetail(){
   const s=shows[openId];if(!s)return closeSheets();
@@ -361,7 +363,7 @@ function renderDetail(){
     <div style="margin-top:6px">${u.ep?`${code(u.ep)}${u.ep.name?" · "+esc(u.ep.name):""}<br>`:`${u.seasonNo}. sezon<br>`}<span style="color:var(--acc2)">${fmtDate(u.date)}${u.time?" · "+u.time:""}</span> <span class="note">(${daysUntil(u.date)===0?"bugün":daysUntil(u.date)+" gün sonra"})</span></div>
     <a class="btn sec" style="margin-top:10px" href="${esc(gcal(s,u))}" target="_blank" rel="noopener">📅 Google Takvim'e ekle</a></div>`
    :(s.status==="Ended"?"":`<div class="box"><div style="font-weight:600">Yeni sezon</div><div class="note">Henüz açıklanmış bir tarih yok. Tarih açıklandığında burada ve ana ekranda görünecek.</div></div>`)}
-  ${sched?`<div class="note" style="margin-top:8px">Yayın günü: ${s.schedule.days.map(d=>DAYTR[d]||d).join(", ")} (bölüm saatleri Türkiye saatine çevrilmiştir)</div>`:""}
+  ${sched?`<div class="note" style="margin-top:8px">Yayın günü: ${s.schedule.days.map(d=>DAYTR[d]||d).join(", ")} (bölüm saatleri cihazının saat dilimine göre gösterilir)</div>`:""}
 
   <h2>Bölümler</h2>
   <div class="stabs">${seasons.map(sn=>{const ae=airedEps(s).filter(e=>e.s===sn);const done=ae.length&&ae.every(e=>ws.has(e.id));
@@ -378,7 +380,7 @@ function renderDetail(){
   <button class="btn sec full" id="dropBtn" style="margin-top:24px">${s.dropped?"↩ Takibe geri al":"⏸ Bıraktım olarak işaretle"}</button>
   <button class="btn ${delArm?"danger":"sec"} full" id="delShow" style="margin-top:10px">${delArm?"Emin misin? Diziyi sil":"Diziyi listeden kaldır"}</button>`;
 }
-async function refreshOne(id){try{const s=await fetchShow(id,shows[id]);await save(s)}catch(e){}}
+async function refreshOne(id){try{const s=await fetchShow(id,shows[id]);if(!shows[id])return;/* bu arada silindi */await save(s)}catch(e){}}
 
 /* ---------- arama ---------- */
 let qTimer=null,qSeq=0;
@@ -395,9 +397,9 @@ async function search(term){
   }catch(e){if(my===qSeq)$("#results").innerHTML=`<div class="note" style="padding:14px 0">Bağlantı hatası. İnternetini kontrol edip tekrar dene.</div>`}
 }
 async function addShow(id,el){
-  if(shows[id]){closeSheets();return openDetail(id)}
+  if(shows[id])return openDetail(id);
   if(el){const b=el.querySelector(".add");if(b)b.innerHTML='<span class="spin"></span>'}
-  try{const s=await fetchShow(id);await save(s,true);filter=cat(s);render();closeSheets();toast(`${s.name} eklendi`);setTimeout(()=>openDetail(s.id),200)}
+  try{const s=await fetchShow(id);await save(s,true);filter=cat(s);render();toast(`${s.name} eklendi`);openDetail(s.id)}
   catch(e){toast("Dizi bilgileri alınamadı");if(el){const b=el.querySelector(".add");if(b)b.textContent="+ Ekle"}}
 }
 
@@ -405,7 +407,8 @@ async function addShow(id,el){
 let refreshing=false;
 async function refreshAll(force){if(refreshing)return;refreshing=true;let c=0;
   for(const s of Object.values(shows)){if(!force&&Date.now()-(s.lastFetch||0)<6*3600e3)continue;
-    try{const n=await fetchShow(s.id,shows[s.id]);n.updatedAt=s.updatedAt;shows[n.id]=n;await dbPut(n);c++}catch(e){}await sleep(400)}
+    if(!shows[s.id])continue;
+    try{const n=await fetchShow(s.id,shows[s.id]);if(!shows[s.id])continue;/* bu arada silindi */n.updatedAt=s.updatedAt;shows[n.id]=n;await dbPut(n);c++}catch(e){}await sleep(400)}
   refreshing=false;render();if(openId)renderDetail();return c}
 
 /* ---------- bildirimler ---------- */
@@ -426,19 +429,40 @@ async function enableNotif(){
 /* ---------- yedek ---------- */
 function exportData(){const blob=new Blob([JSON.stringify({app:"dizi-takip",v:1,date:new Date().toISOString(),shows:Object.values(shows)})],{type:"application/json"});
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=`dizi-takip-yedek-${todayStr()}.json`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+// Yedek dosyası dışarıdan gelebilir: alanlar beklenen türlere çevrilir, bilinmeyenler atılır.
+const str=(v,max=2000)=>typeof v==="string"?v.slice(0,max):"";
+const num=v=>Number.isFinite(+v)&&v!==null&&v!==""?+v:null;
+const url=v=>/^https:\/\//i.test(str(v))?str(v):"";
+const day=v=>/^\d{4}-\d{2}-\d{2}$/.test(str(v))?v:"";
+function cleanShow(s){
+  if(!s||typeof s!=="object"||num(s.id)===null||!str(s.name)||!Array.isArray(s.episodes))return null;
+  const episodes=s.episodes.map(e=>e&&({id:num(e.id),s:num(e.s),e:num(e.e),name:str(e.name,300),airdate:day(e.airdate),
+    airstamp:isNaN(Date.parse(str(e.airstamp)))?"":str(e.airstamp,40),runtime:num(e.runtime),image:url(e.image),summary:str(e.summary,600)}))
+    .filter(e=>e&&e.id!==null&&e.s!==null&&e.e!==null);
+  const sch=s.schedule&&typeof s.schedule==="object"?{time:str(s.schedule.time,10),days:Array.isArray(s.schedule.days)?s.schedule.days.map(d=>str(d,12)).filter(Boolean):[]}:null;
+  return{id:num(s.id),name:str(s.name,300),image:url(s.image),imageBig:url(s.imageBig),network:str(s.network,100),country:str(s.country,4),status:str(s.status,40),
+    premiered:day(s.premiered),genres:Array.isArray(s.genres)?s.genres.map(g=>str(g,40)).filter(Boolean):[],runtime:num(s.runtime),summary:str(s.summary,1200),schedule:sch,
+    seasons:Array.isArray(s.seasons)?s.seasons.map(x=>x&&{number:num(x.number),episodeOrder:num(x.episodeOrder),premiereDate:day(x.premiereDate),endDate:day(x.endDate)}).filter(x=>x&&x.number!==null):[],
+    episodes,watched:Array.isArray(s.watched)?s.watched.map(num).filter(x=>x!==null):[],addedAt:num(s.addedAt)||Date.now(),dropped:!!s.dropped,
+    lastWatched:num(s.lastWatched)||undefined,updatedAt:num(s.updatedAt)||Date.now(),lastFetch:0}}
 async function importData(file){try{const j=JSON.parse(await file.text());const list=Array.isArray(j)?j:j.shows;if(!Array.isArray(list))throw 0;let c=0;
-  for(const s of list){if(s&&typeof s.id==="number"&&s.name&&Array.isArray(s.episodes)){shows[s.id]=s;await dbPut(s);c++}}
+  for(const raw of list){const s=cleanShow(raw);if(s){shows[s.id]=s;await dbPut(s);c++}}
   render();toast(`${c} dizi yüklendi`)}catch(e){toast("Yedek dosyası okunamadı")}}
 
 /* ---------- olaylar ---------- */
-function closeSheets(){document.querySelectorAll(".sheet").forEach(x=>x.classList.remove("open"));openId=null}
-$("#fab").onclick=()=>{$("#q").value="";$("#results").innerHTML="";$("#searchSheet").classList.add("open");setTimeout(()=>$("#q").focus(),150)};
+// Açık bir sayfa için tarihçeye tek bir kayıt eklenir; telefonun geri tuşu uygulamadan çıkmak yerine sayfayı kapatır.
+let histOpen=false;
+function showSheet(sel){document.querySelectorAll(".sheet.open").forEach(x=>x.classList.remove("open"));$(sel).classList.add("open");
+  if(!histOpen){try{history.pushState({dtSheet:1},"");histOpen=true}catch(e){}}}
+function closeSheets(fromPop){document.querySelectorAll(".sheet").forEach(x=>x.classList.remove("open"));openId=null;
+  if(histOpen&&!fromPop){histOpen=false;history.back()}}
+$("#fab").onclick=()=>{$("#q").value="";$("#results").innerHTML="";showSheet("#searchSheet");setTimeout(()=>$("#q").focus(),150)};
 $("#q").addEventListener("input",e=>{clearTimeout(qTimer);const v=e.target.value.trim();qTimer=setTimeout(()=>search(v),400)});
 $("#lq").addEventListener("input",e=>{listQ=e.target.value;syncTools();render()});
 $("#lqx").onclick=()=>{listQ="";$("#lq").value="";syncTools();render()};
 $("#sortSel").onchange=e=>{sortBy=e.target.value;setPref("sort",sortBy);render()};
 $("#viewBtn").onclick=()=>{view=view==="grid"?"list":"grid";setPref("view",view);syncTools();render()};
-$("#menuBtn").onclick=()=>{notifState();$("#menuSheet").classList.add("open")};
+$("#menuBtn").onclick=()=>{notifState();showSheet("#menuSheet")};
 $("#notifBtn").onclick=enableNotif;
 $("#refreshAll").onclick=async e=>{const b=e.target;b.disabled=true;b.innerHTML='<span class="spin"></span>';const c=await refreshAll(true);b.disabled=false;b.textContent="Güncelle";toast(`${c} dizi güncellendi`)};
 $("#exportBtn").onclick=exportData;
@@ -462,7 +486,7 @@ document.addEventListener("click",e=>{
   if(t.id==="dropBtn"){const s=shows[openId];s.dropped=!s.dropped;filter=cat(s);save(s);return toast(s.dropped?`${s.name} "Bıraktım"a taşındı`:`${s.name} takibe geri alındı`)}
   if(t.id==="delShow"){if(!delArm){delArm=true;return renderDetail()}const s=shows[openId];delete shows[openId];dbDel(s.id);closeSheets();render();return toast(s.name+" kaldırıldı")}
 });
-window.addEventListener("popstate",()=>closeSheets());
+window.addEventListener("popstate",()=>{if(histOpen){histOpen=false;closeSheets(true)}});
 
 /* ---------- başlat ---------- */
 (async()=>{

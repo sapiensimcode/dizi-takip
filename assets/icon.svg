@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Dizi Takip simgesi (özgün çizim). BG=arka plan, ART=klaket ve makara -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c2130"/><stop offset="1" stop-color="#0f1115"/></linearGradient>
+    <clipPath id="body"><rect x="98" y="232" width="264" height="190" rx="24"/></clipPath>
+    <clipPath id="arm"><rect x="98" y="176" width="264" height="48" rx="10"/></clipPath>
+    <g id="shapes">
+      <rect x="98" y="232" width="264" height="190" rx="24"/>
+      <g transform="rotate(-13 104 224)"><rect x="98" y="176" width="264" height="48" rx="10"/></g>
+      <circle cx="352" cy="196" r="96"/>
+    </g>
+  </defs>
+  <g id="art" transform="translate(-14 -10)" stroke-linejoin="round" stroke-linecap="round">
+    <!-- çıkartma gölgesi/halesi -->
+    <use href="#shapes" fill="#d9e6ea" stroke="#d9e6ea" stroke-width="44"/>
+    <!-- gövde: renkli şeritler -->
+    <g clip-path="url(#body)">
+      <rect x="98" y="232" width="53" height="190" fill="#ff6b4a"/>
+      <rect x="151" y="232" width="53" height="190" fill="#ffb347"/>
+      <rect x="204" y="232" width="53" height="190" fill="#3ecf8e"/>
+      <rect x="257" y="232" width="53" height="190" fill="#5aa9ff"/>
+      <rect x="310" y="232" width="53" height="190" fill="#b48cff"/>
+      <g fill="#23202a">
+        <rect x="116" y="392" width="18" height="14" rx="3"/><rect x="169" y="392" width="18" height="14" rx="3"/>
+        <rect x="222" y="392" width="18" height="14" rx="3"/><rect x="275" y="392" width="18" height="14" rx="3"/><rect x="328" y="392" width="18" height="14" rx="3"/>
+      </g>
+      <g stroke="#23202a" stroke-width="10"><path d="M151 232V422M204 232V422M257 232V422M310 232V422"/></g>
+    </g>
+    <rect x="98" y="232" width="264" height="190" rx="24" fill="none" stroke="#23202a" stroke-width="14"/>
+    <!-- klaket kolu -->
+    <g transform="rotate(-13 104 224)">
+      <g clip-path="url(#arm)">
+        <rect x="98" y="176" width="264" height="48" fill="#f6f1e6"/>
+        <g fill="#ffd166"><path d="M120 176h40l-34 48h-40zM200 176h40l-34 48h-40zM280 176h40l-34 48h-40zM360 176h40l-34 48h-40z"/></g>
+      </g>
+      <rect x="98" y="176" width="264" height="48" rx="10" fill="none" stroke="#23202a" stroke-width="14"/>
+    </g>
+    <circle cx="106" cy="226" r="10" fill="#23202a"/>
+    <!-- film makarası -->
+    <circle cx="352" cy="196" r="96" fill="#f6f1e6" stroke="#23202a" stroke-width="14"/>
+    <g stroke="#23202a" stroke-width="10">
+      <circle cx="352" cy="140" r="24" fill="#ffb347"/>
+      <circle cx="405" cy="178" r="24" fill="#5aa9ff"/>
+      <circle cx="385" cy="242" r="24" fill="#3ecf8e"/>
+      <circle cx="319" cy="242" r="24" fill="#ff6b4a"/>
+      <circle cx="299" cy="178" r="24" fill="#b48cff"/>
+    </g>
+    <circle cx="352" cy="196" r="15" fill="#23202a"/>
+    <circle cx="352" cy="196" r="5" fill="#f6f1e6"/>
+  </g>
+</svg>

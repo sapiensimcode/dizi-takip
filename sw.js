@@ -1,8 +1,8 @@
 // Dizi Takip – service worker
-const SHELL = "dizi-shell-v5";
+const SHELL = "dizi-shell-v6";
 const IMG_MAX = 300; // görsel önbelleğindeki en fazla dosya sayısı
 const IMG = "dizi-img-v1";
-const SHELL_FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./icon-maskable.png"];
+const SHELL_FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./icon-maskable.png", "./apple-touch-icon.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(SHELL).then(c => c.addAll(SHELL_FILES)).then(() => self.skipWaiting()));

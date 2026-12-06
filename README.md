@@ -9,7 +9,8 @@ Dizi bilgileri ve görseller [TVmaze](https://www.tvmaze.com) API'sinden gelir (
 - "Yaklaşanlar" şeridi, bugünkü bölüm ve yaklaşan sezon hatırlatmaları
 - Google Takvim'e ekleme
 - Liste içinde arama, sıralama, liste/ızgara görünümü
-- JSON yedek alma ve yedekten yükleme
+- JSON yedek alma ve yedekten yükleme (listede olan diziler ezilmez, izleme işaretleri birleştirilir)
+- İşaretleme, silme ve yedek yükleme için "Geri al"
 - Çevrimdışı çalışma ve (destekleyen cihazlarda) arka plan bildirimleri
 
 ## Kurulum

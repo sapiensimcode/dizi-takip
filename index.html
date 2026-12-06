@@ -139,6 +139,8 @@ a.btn{display:block;text-decoration:none;text-align:center}
 .epx .btn{margin-top:8px;padding:8px 12px;font-size:13px}
 .toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);background:#2b303b;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:.25s;pointer-events:none;z-index:30;max-width:90vw;text-align:center}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.toast.act{pointer-events:auto;display:flex;align-items:center;gap:14px}
+.toast button{color:var(--acc2);font-weight:600;padding:4px 2px;flex:0 0 auto}
 .spin{display:inline-block;width:16px;height:16px;border:2px solid rgba(255,255,255,.25);border-top-color:#fff;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-3px}
 @keyframes sp{to{transform:rotate(360deg)}}
 .hide{display:none!important}
@@ -214,7 +216,11 @@ const dbDel=id=>req("shows","readwrite",st=>st.delete(id));
 const dbAll=()=>req("shows","readonly",st=>st.getAll());
 
 /* ---------- yardımcılar ---------- */
-function toast(t){const el=$("#toast");el.textContent=t;el.classList.add("show");clearTimeout(toast._t);toast._t=setTimeout(()=>el.classList.remove("show"),2400)}
+// undo verilirse bildirimde "Geri al" butonu çıkar ve bildirim daha uzun kalır
+function toast(t,undo){const el=$("#toast");el.textContent=t;el.classList.toggle("act",!!undo);
+  if(undo){const b=document.createElement("button");b.textContent="Geri al";
+    b.onclick=()=>{clearTimeout(toast._t);el.classList.remove("show","act");undo()};el.appendChild(b)}
+  el.classList.add("show");clearTimeout(toast._t);toast._t=setTimeout(()=>el.classList.remove("show","act"),undo?5000:2400)}
 function localDay(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
 function todayStr(){return localDay(new Date())}
 function daysUntil(ds){return Math.round((new Date(ds+"T00:00")-new Date(todayStr()+"T00:00"))/864e5)}
@@ -324,14 +330,18 @@ function card(s){
 
 /* ---------- işaretleme ---------- */
 function setW(s,ids){const n=[...new Set(ids)];if(n.length>(s.watched||[]).length)s.lastWatched=Date.now();s.watched=n}
-function markNext(id){const s=shows[id];const n=nextToWatch(s);if(!n)return;setW(s,[...(s.watched||[]),n.id]);save(s);
-  toast(`${code(n)} izlendi`+(nextToWatch(s)?"":" — hepsi bitti 🎉"))}
+// İzleme durumunun anlık kopyası; "Geri al" bununla eski hâline döner
+function snap(s){return{watched:[...(s.watched||[])],lastWatched:s.lastWatched}}
+function undoTo(id,p){return()=>{const s=shows[id];if(!s)return;s.watched=p.watched;s.lastWatched=p.lastWatched;save(s);toast("Geri alındı")}}
+function markNext(id){const s=shows[id];const n=nextToWatch(s);if(!n)return;const p=snap(s);setW(s,[...(s.watched||[]),n.id]);save(s);
+  toast(`${code(n)} izlendi`+(nextToWatch(s)?"":" — hepsi bitti 🎉"),undoTo(id,p))}
 function toggleEp(id,epId){const s=shows[id];const w=wset(s);w.has(epId)?w.delete(epId):w.add(epId);setW(s,w);save(s)}
 function toggleSeason(id,sn){const s=shows[id];const eps=airedEps(s).filter(e=>e.s===sn);const w=wset(s);const all=eps.every(e=>w.has(e.id));
-  eps.forEach(e=>all?w.delete(e.id):w.add(e.id));setW(s,w);save(s)}
+  const p=snap(s);eps.forEach(e=>all?w.delete(e.id):w.add(e.id));setW(s,w);save(s);
+  toast(all?`${sn}. sezonun işaretleri kaldırıldı`:`${sn}. sezon izlendi`,undoTo(id,p))}
 function upTo(id,epId){const s=shows[id];const list=airedEps(s);const i=list.findIndex(e=>e.id===epId);const keep=list.slice(0,i+1).map(e=>e.id);
-  const removed=(s.watched||[]).filter(x=>!keep.includes(x)).length;setW(s,keep);save(s);
-  toast(removed?`İlerleme güncellendi · sonraki ${removed} işaret kaldırıldı`:"İlerleme güncellendi")}
+  const removed=(s.watched||[]).filter(x=>!keep.includes(x)).length;const p=snap(s);setW(s,keep);save(s);
+  toast(removed?`İlerleme güncellendi · sonraki ${removed} işaret kaldırıldı`:"İlerleme güncellendi",undoTo(id,p))}
 
 /* ---------- detay ---------- */
 function openDetail(id){openId=id;delArm=false;sumOpen=false;openEp=null;const s=shows[id];const n=nextToWatch(s);
@@ -446,8 +456,19 @@ function cleanShow(s){
     episodes,watched:Array.isArray(s.watched)?s.watched.map(num).filter(x=>x!==null):[],addedAt:num(s.addedAt)||Date.now(),dropped:!!s.dropped,
     lastWatched:num(s.lastWatched)||undefined,updatedAt:num(s.updatedAt)||Date.now(),lastFetch:0}}
 async function importData(file){try{const j=JSON.parse(await file.text());const list=Array.isArray(j)?j:j.shows;if(!Array.isArray(list))throw 0;let c=0;
-  for(const raw of list){const s=cleanShow(raw);if(s){shows[s.id]=s;await dbPut(s);c++}}
-  render();toast(`${c} dizi yüklendi`)}catch(e){toast("Yedek dosyası okunamadı")}}
+  // Listede zaten olan diziler ezilmez, birleştirilir: izlendi işaretleri birleşir, daha yeni dizi bilgisi kalır.
+  const before=new Map();let added=0,merged=0;
+  for(const raw of list){const inc=cleanShow(raw);if(!inc||before.has(inc.id))continue;const cur=shows[inc.id];before.set(inc.id,cur||null);
+    const s=cur?mergeShow(cur,inc):inc;cur?merged++:added++;shows[s.id]=s;await dbPut(s)}
+  if(!before.size)return toast("Yedekte dizi bulunamadı");
+  render();if(openId)renderDetail();
+  toast([added&&`${added} yeni dizi`,merged&&`${merged} dizi birleştirildi`].filter(Boolean).join(", "),async()=>{
+    for(const[id,old]of before){if(old){shows[id]=old;await dbPut(old)}else{delete shows[id];await dbDel(id)}}
+    render();if(openId)renderDetail();toast("Yükleme geri alındı")})}catch(e){toast("Yedek dosyası okunamadı")}}
+function mergeShow(cur,inc){const base=(inc.updatedAt||0)>(cur.updatedAt||0)&&(inc.episodes||[]).length>=(cur.episodes||[]).length?inc:cur;
+  const lw=Math.max(cur.lastWatched||0,inc.lastWatched||0);
+  return{...base,watched:[...new Set([...(cur.watched||[]),...(inc.watched||[])])],addedAt:Math.min(cur.addedAt||Date.now(),inc.addedAt||Date.now()),
+    dropped:cur.dropped,lastWatched:lw||undefined,lastFetch:cur.lastFetch||0}}
 
 /* ---------- olaylar ---------- */
 // Açık bir sayfa için tarihçeye tek bir kayıt eklenir; telefonun geri tuşu uygulamadan çıkmak yerine sayfayı kapatır.
@@ -484,7 +505,8 @@ document.addEventListener("click",e=>{
   if(t.dataset.epo){openEp=openEp===+t.dataset.epo?null:+t.dataset.epo;return renderDetail()}
   if(t.dataset.upto)return upTo(openId,+t.dataset.upto);
   if(t.id==="dropBtn"){const s=shows[openId];s.dropped=!s.dropped;filter=cat(s);save(s);return toast(s.dropped?`${s.name} "Bıraktım"a taşındı`:`${s.name} takibe geri alındı`)}
-  if(t.id==="delShow"){if(!delArm){delArm=true;return renderDetail()}const s=shows[openId];delete shows[openId];dbDel(s.id);closeSheets();render();return toast(s.name+" kaldırıldı")}
+  if(t.id==="delShow"){if(!delArm){delArm=true;return renderDetail()}const s=shows[openId];delete shows[openId];dbDel(s.id);closeSheets();render();
+    return toast(s.name+" kaldırıldı",()=>{shows[s.id]=s;dbPut(s).catch(()=>toast("Kaydedilemedi"));filter=cat(s);render();toast(s.name+" geri getirildi")})}
 });
 window.addEventListener("popstate",()=>{if(histOpen){histOpen=false;closeSheets(true)}});
 

@@ -1,5 +1,6 @@
 // Dizi Takip – service worker
-const SHELL = "dizi-shell-v4";
+const SHELL = "dizi-shell-v5";
+const IMG_MAX = 300; // görsel önbelleğindeki en fazla dosya sayısı
 const IMG = "dizi-img-v1";
 const SHELL_FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./icon-maskable.png"];
 
@@ -7,7 +8,8 @@ self.addEventListener("install", e => {
   e.waitUntil(caches.open(SHELL).then(c => c.addAll(SHELL_FILES)).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== SHELL && k !== IMG).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== SHELL && k !== IMG).map(k => caches.delete(k))))
+    .then(() => { lastTrim = 0; return trimImages(); }).then(() => self.clients.claim()));
 });
 
 self.addEventListener("fetch", e => {
@@ -19,7 +21,7 @@ self.addEventListener("fetch", e => {
       const hit = await c.match(e.request);
       if (hit) return hit;
       const res = await fetch(e.request);
-      if (res.ok || res.type === "opaque") c.put(e.request, res.clone());
+      if (res.ok || res.type === "opaque") e.waitUntil(c.put(e.request, res.clone()).then(trimImages));
       return res;
     }));
     return;
@@ -33,6 +35,17 @@ self.addEventListener("fetch", e => {
     }).catch(() => caches.match(e.request).then(r => r || caches.match("./index.html"))));
   }
 });
+
+// Görsel önbelleği sınırsız büyümesin: sınır aşılınca en eski kayıtlar silinir.
+// Sık çağrılmasın diye en fazla 30 saniyede bir çalışır.
+let lastTrim = 0;
+async function trimImages() {
+  if (Date.now() - lastTrim < 30000) return;
+  lastTrim = Date.now();
+  const c = await caches.open(IMG); const keys = await c.keys();
+  const extra = keys.length - IMG_MAX;
+  for (let i = 0; i < extra; i++) await c.delete(keys[i]);
+}
 
 /* ---------- IndexedDB ---------- */
 let _db = null;

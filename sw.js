@@ -1,8 +1,8 @@
 // Dizi Takip – service worker
-const SHELL = "dizi-shell-v6";
+const SHELL = "dizi-shell-v7";
 const IMG_MAX = 300; // görsel önbelleğindeki en fazla dosya sayısı
 const IMG = "dizi-img-v1";
-const SHELL_FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./icon-maskable.png", "./apple-touch-icon.png"];
+const SHELL_FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-192-v2.png", "./icon-512-v2.png", "./icon-maskable-v2.png", "./apple-touch-icon-v2.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(SHELL).then(c => c.addAll(SHELL_FILES)).then(() => self.skipWaiting()));
@@ -120,15 +120,15 @@ async function checkAndNotify() {
       const key = show.id + ":" + ep.id + ":" + day;
       if (day === today && !notified.has(key)) {
         const time = ep.airstamp ? new Date(ep.airstamp).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) : "";
-        out.push({ key, title: ep.e === 1 ? `${show.name}: ${ep.s}. sezon bugün başlıyor!` : `${show.name}: bugün yeni bölüm`, body: `${ep.s}. Sezon ${ep.e}. Bölüm${ep.name ? " – " + ep.name : ""}${time ? " · " + time : ""}`, icon: show.image || "icon-192.png", tag: key });
+        out.push({ key, title: ep.e === 1 ? `${show.name}: ${ep.s}. sezon bugün başlıyor!` : `${show.name}: bugün yeni bölüm`, body: `${ep.s}. Sezon ${ep.e}. Bölüm${ep.name ? " – " + ep.name : ""}${time ? " · " + time : ""}`, icon: show.image || "icon-192-v2.png", tag: key });
       }
       if (ep.e === 1 && day === tomorrow && !notified.has(key + ":pre")) {
-        out.push({ key: key + ":pre", title: `${show.name}: ${ep.s}. sezon yarın başlıyor`, body: "Hazır ol 🍿", icon: show.image || "icon-192.png", tag: key + ":pre" });
+        out.push({ key: key + ":pre", title: `${show.name}: ${ep.s}. sezon yarın başlıyor`, body: "Hazır ol 🍿", icon: show.image || "icon-192-v2.png", tag: key + ":pre" });
       }
     }
   }
   for (const n of out) {
-    await self.registration.showNotification(n.title, { body: n.body, icon: n.icon, badge: "icon-192.png", tag: n.tag, data: { url: "./" } });
+    await self.registration.showNotification(n.title, { body: n.body, icon: n.icon, badge: "icon-192-v2.png", tag: n.tag, data: { url: "./" } });
     notified.add(n.key);
   }
   const keep = [...notified].slice(-500);

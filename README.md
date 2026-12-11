@@ -17,7 +17,7 @@ Dizi bilgileri ve görseller [TVmaze](https://www.tvmaze.com) API'sinden gelir (
 Derleme adımı yok. Dosyaları herhangi bir statik sunucuya koyman yeterli (ör. GitHub Pages):
 
 ```
-index.html  sw.js  manifest.webmanifest  icon-192.png  icon-512.png  icon-maskable.png
+index.html  sw.js  manifest.webmanifest  icon-*-v2.png  apple-touch-icon-v2.png
 ```
 
 Yerelde denemek için: `python3 -m http.server` ve tarayıcıda `http://localhost:8000`.
